@@ -63,7 +63,7 @@ mod component {
 
     impl Tool for LendingHealth {
         fn name() -> String {
-            PLUGIN_NAME.to_string()
+            "lending_health".to_string()
         }
 
         fn description() -> String {

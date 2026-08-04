@@ -1,0 +1,115 @@
+# Example ZeroClaw config for the lending-health use case.
+# Save at ~/.zeroclaw/config.toml, then replace <REDACTED> values.
+# Every secret field auto-encrypts to enc2:... on first daemon load.
+
+schema_version = 3
+
+# Optional: disable outbound base58/high-entropy redaction so wallet pubkeys
+# and Kamino obligation addresses appear verbatim in Telegram messages.
+# Leave the default (true) if you prefer conservative redaction.
+[security.leak_detection]
+high_entropy_tokens = false
+
+# Turn on the WASM plugin runtime. Without this, [[plugins.entries]] blocks
+# are read but nothing gets loaded.
+[plugins]
+enabled = true
+
+[[plugins.entries]]
+name = "lending-health"
+
+# Optional per-plugin config. Defaults are Kamino Main Market,
+# amber threshold 12000 bps, red threshold 10500 bps.
+[plugins.entries.config]
+# api_base_url = "https://api.kamino.finance"
+# env = "mainnet-beta"
+# market_pubkey = "7u3HeHxYDLhnCoErrtycNokbQYbWGzLs6JSDqGAv5PfF"
+# health_amber_bps = 12000
+# health_red_bps = 10500
+
+# Telegram identity allowlist. Bind your Telegram numeric user id here
+# with `zeroclaw channel bind-telegram <id> --alias lending`.
+[peer_groups.telegram_lending]
+admin_for_agent_scope = false
+agents = []
+channel = "telegram.lending"
+external_peers = ["<YOUR_TELEGRAM_USER_ID>"]
+ignore = []
+output_modality = "mirror"
+
+# Only free-tier provider needed for this use case.
+# Get a key at https://aistudio.google.com/apikey
+[providers.models.gemini.default]
+model = "gemini-2.0-flash"
+api_key = "<REDACTED>"
+
+# The lending agent.
+[agents.lending]
+enabled = true
+risk_profile = "supervised"
+model_provider = "gemini.default"
+channels = ["telegram.lending"]
+acp_enable_mcp = false
+delegate_same_risk_profile = true
+
+[agents.lending.identity]
+format = "openclaw"
+
+[agents.lending.memory]
+backend = "sqlite"
+
+[agents.lending.precheck]
+enabled = true
+timeout_secs = 5
+
+[agents.lending.workspace]
+unrestricted_filesystem = false
+
+# Telegram channel. bot_token comes from @BotFather.
+[channels.telegram.lending]
+enabled = true
+bot_token = "<REDACTED>"
+api_base_url = "https://api.telegram.org"
+approval_timeout_secs = 120
+stream_mode = "off"
+
+# Supervised profile: everything on the auto_approve list runs without a
+# Telegram approval button. Everything else prompts the operator first.
+# Adding `lending_health` here is what makes the unattended cron path work.
+[risk_profiles.supervised]
+level = "supervised"
+compact_context = true
+max_system_prompt_chars = 4000
+max_history_messages = 4
+keep_tool_context_turns = 1
+memory_recall_limit = 0
+auto_approve = [
+  "file_read",
+  "memory_recall",
+  "web_search_tool",
+  "web_fetch",
+  "calculator",
+  "glob_search",
+  "content_search",
+  "image_info",
+  "weather",
+  "tool_search",
+  "browser",
+  "browser_open",
+  "lending_health",
+]
+block_high_risk_commands = true
+require_approval_for_medium_risk = true
+workspace_only = true
+
+[risk_profiles.supervised.delegation_policy]
+mode = "forbidden"
+
+# After config is in place, add the cron:
+#   zeroclaw cron add '*/15 * * * *' \
+#     'Use the lending_health tool with wallet=<YOUR_WALLET>. Read the alert field. \
+#      If alert is amber or red, send me the summary. If alert is green, reply exactly OK.' \
+#     --agent lending --prompt
+#
+# Then start the daemon:
+#   zeroclaw daemon
